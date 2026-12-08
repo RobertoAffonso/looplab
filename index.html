@@ -1,0 +1,217 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>LoopLab</title>
+  <meta name="description" content="Loop, slow down and find the tempo of any song — built for guitar practice.">
+  <meta name="theme-color" content="#121418">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" href="icons/icon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="icons/icon-192.png">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <header class="top">
+    <div class="brand">
+      <img src="icons/icon.svg" alt="" width="32" height="32">
+      <div>
+        <h1>LoopLab</h1>
+        <p>Loop it. Slow it. Nail it.</p>
+      </div>
+    </div>
+    <button id="installBtn" class="btn ghost" hidden>Install app</button>
+  </header>
+
+  <main>
+    <!-- Source picker -->
+    <section class="card source">
+      <div class="tabs" role="tablist">
+        <button class="tab active" role="tab" data-tab="file">Audio file</button>
+        <button class="tab" role="tab" data-tab="yt">YouTube</button>
+      </div>
+      <div class="tabpane" id="tab-file">
+        <label class="drop" id="drop">
+          <input type="file" id="fileInput" accept="audio/*,.mp3,.m4a,.wav,.ogg,.flac" hidden>
+          <span class="drop-icon">♫</span>
+          <span><strong>Drop an MP3 here</strong> or <span class="link">browse your files</span></span>
+          <small>Files stay on your device. Waveform, loop handles and BPM detection included.</small>
+        </label>
+      </div>
+      <div class="tabpane" id="tab-yt" hidden>
+        <form id="ytForm" class="row">
+          <input id="ytUrl" type="text" inputmode="url" placeholder="Paste a YouTube link or video ID" autocomplete="off" required>
+          <button class="btn primary" type="submit">Load</button>
+        </form>
+        <div id="ytRecent" class="chips"></div>
+        <small class="muted">YouTube limits speed to the steps it supports and doesn't expose audio, so tempo is set by tapping.</small>
+      </div>
+    </section>
+
+    <!-- Player -->
+    <section class="card player" id="playerCard" hidden>
+      <div class="track-head">
+        <div class="track-title" id="trackTitle">—</div>
+        <div class="zoom">
+          <button class="btn small" id="zoomLoop" title="Zoom timeline to the loop (Z)">Zoom to loop</button>
+          <button class="btn small" id="zoomOut" title="Show the whole track (X)">Full view</button>
+        </div>
+      </div>
+      <div id="ytWrap" class="yt-wrap" hidden></div>
+      <audio id="audio" preload="auto"></audio>
+      <div class="timeline-wrap">
+        <canvas id="timeline" aria-label="Timeline: drag to select a loop, click to seek"></canvas>
+        <div class="timeline-busy" id="timelineBusy" hidden>Reading audio…</div>
+      </div>
+      <p class="hint">Drag across the timeline to make a loop · drag the A/B handles to adjust · click to jump · scroll to zoom</p>
+      <div class="transport">
+        <button class="btn" id="backBtn" title="Back 5 seconds (←)">−5s</button>
+        <button class="btn" id="toABtn" title="Jump to loop start (Home)">⏮ A</button>
+        <button class="btn primary big" id="playBtn" title="Play / pause (Space)">▶ Play</button>
+        <button class="btn" id="fwdBtn" title="Forward 5 seconds (→)">+5s</button>
+        <div class="time"><span id="curTime">0:00.0</span><span class="muted"> / <span id="durTime">0:00</span></span></div>
+      </div>
+    </section>
+
+    <div class="grid" id="controls" hidden>
+      <!-- Loop -->
+      <section class="card">
+        <div class="card-head">
+          <h2>Loop</h2>
+          <label class="switch"><input type="checkbox" id="loopOn" checked><span></span> On</label>
+        </div>
+        <div class="ab-row">
+          <span class="ab-tag a">A</span>
+          <input class="time-input" id="aInput" placeholder="—" aria-label="Loop start">
+          <button class="btn small" data-nudge="a" data-d="-0.05" title="−50 ms">−</button>
+          <button class="btn small" data-nudge="a" data-d="0.05" title="+50 ms">+</button>
+          <button class="btn small accent" id="setA" title="Set A to now (A)">Set A</button>
+        </div>
+        <div class="ab-row">
+          <span class="ab-tag b">B</span>
+          <input class="time-input" id="bInput" placeholder="—" aria-label="Loop end">
+          <button class="btn small" data-nudge="b" data-d="-0.05" title="−50 ms">−</button>
+          <button class="btn small" data-nudge="b" data-d="0.05" title="+50 ms">+</button>
+          <button class="btn small accent" id="setB" title="Set B to now (B)">Set B</button>
+        </div>
+        <div class="row between">
+          <span class="muted" id="loopLen">No loop set</span>
+          <button class="btn small ghost" id="clearLoop">Clear</button>
+        </div>
+        <div class="row">
+          <label class="field grow">Lead-in pause
+            <select id="gapSel">
+              <option value="0">None</option>
+              <option value="0.5">0.5 s</option>
+              <option value="1">1 s</option>
+              <option value="2">2 s</option>
+              <option value="3">3 s</option>
+            </select>
+          </label>
+        </div>
+        <div class="saved">
+          <form id="saveForm" class="row">
+            <input id="loopName" placeholder="Name this loop (e.g. Solo bar 9–12)" maxlength="40">
+            <button class="btn small" type="submit">Save</button>
+          </form>
+          <div id="savedList" class="chips"></div>
+        </div>
+      </section>
+
+      <!-- Speed -->
+      <section class="card">
+        <div class="card-head">
+          <h2>Speed</h2>
+          <span class="readout" id="speedReadout">100%</span>
+        </div>
+        <input type="range" id="speedRange" min="0" max="100" step="0.25" value="100" aria-label="Playback speed">
+        <div class="steps">
+          <button class="btn small" data-sd="-5">−5</button>
+          <button class="btn small" data-sd="-1">−1</button>
+          <button class="btn small" data-sd="-0.25">−.25</button>
+          <input type="number" id="speedNum" min="0" max="100" step="0.25" value="100" aria-label="Speed percent">
+          <button class="btn small" data-sd="0.25">+.25</button>
+          <button class="btn small" data-sd="1">+1</button>
+          <button class="btn small" data-sd="5">+5</button>
+        </div>
+        <div class="chips presets">
+          <button class="chip" data-sp="25">25%</button>
+          <button class="chip" data-sp="50">50%</button>
+          <button class="chip" data-sp="60">60%</button>
+          <button class="chip" data-sp="70">70%</button>
+          <button class="chip" data-sp="75">75%</button>
+          <button class="chip" data-sp="80">80%</button>
+          <button class="chip" data-sp="90">90%</button>
+          <button class="chip" data-sp="100">100%</button>
+        </div>
+        <p class="note" id="speedNote"></p>
+      </section>
+
+      <!-- Tempo -->
+      <section class="card">
+        <div class="card-head">
+          <h2>Tempo</h2>
+          <span class="readout"><span id="bpmNow">—</span> <small>BPM now</small></span>
+        </div>
+        <div class="row">
+          <label class="field grow">Original tempo
+            <div class="row tight">
+              <input type="number" id="bpmBase" min="20" max="400" step="0.1" placeholder="—">
+              <button class="btn small" id="bpmHalf" title="Halve">½</button>
+              <button class="btn small" id="bpmDouble" title="Double">×2</button>
+            </div>
+          </label>
+        </div>
+        <div class="row">
+          <button class="btn grow" id="detectBtn">Detect BPM</button>
+          <button class="btn grow accent" id="tapBtn" title="Tap along with the beat (T)">Tap tempo</button>
+        </div>
+        <p class="note" id="bpmNote"></p>
+        <form class="row" id="targetForm">
+          <label class="field grow">Practice at
+            <div class="row tight">
+              <input type="number" id="bpmTarget" min="1" max="400" step="0.1" placeholder="BPM">
+              <button class="btn small accent" type="submit">Set speed</button>
+            </div>
+          </label>
+        </form>
+      </section>
+
+      <!-- Trainer -->
+      <section class="card">
+        <div class="card-head">
+          <h2>Speed trainer</h2>
+          <span class="badge" id="trainerBadge">Off</span>
+        </div>
+        <p class="muted small">Starts slow and speeds up automatically as you repeat the loop.</p>
+        <div class="trainer-grid">
+          <label class="field">Start at %<input type="number" id="trStart" value="60" min="1" max="100" step="0.25"></label>
+          <label class="field">Increase by %<input type="number" id="trStep" value="5" min="0.25" max="50" step="0.25"></label>
+          <label class="field">Every N loops<input type="number" id="trEvery" value="2" min="1" max="50" step="1"></label>
+          <label class="field">Stop at %<input type="number" id="trMax" value="100" min="1" max="100" step="0.25"></label>
+        </div>
+        <button class="btn accent wide" id="trToggle">Start trainer</button>
+        <p class="note" id="trStatus"></p>
+      </section>
+    </div>
+
+    <details class="card keys">
+      <summary>Keyboard shortcuts</summary>
+      <ul>
+        <li><kbd>Space</kbd> play / pause</li>
+        <li><kbd>A</kbd> / <kbd>B</kbd> set loop start / end</li>
+        <li><kbd>L</kbd> loop on / off</li>
+        <li><kbd>Home</kbd> jump to A</li>
+        <li><kbd>←</kbd> <kbd>→</kbd> seek 5 s (<kbd>Shift</kbd> 1 s)</li>
+        <li><kbd>↓</kbd> <kbd>↑</kbd> speed ∓1% (<kbd>Shift</kbd> 0.25%)</li>
+        <li><kbd>T</kbd> tap tempo</li>
+        <li><kbd>Z</kbd> zoom to loop · <kbd>X</kbd> full view</li>
+      </ul>
+    </details>
+  </main>
+
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+  <script type="module" src="app.js"></script>
+</body>
+</html>
